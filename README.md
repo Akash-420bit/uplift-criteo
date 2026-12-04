@@ -180,7 +180,10 @@ Holm-corrected. Complier effect: CACE = ITT / P(exposed | treated), delta-method
 E. Diemert, A. Betlei, C. Renaudin, M.-R. Amini. *A Large Scale Benchmark for Uplift
 Modeling.* AdKDD & TargetAd Workshop, KDD 2018.
 
-## AI use
+## AI Use Declaration
 
-Code in this repository was written with the help of an AI assistant (Claude, by
-Anthropic) and was reviewed and run by the team. See the AI Use Declaration in the paper.
+AI tools were used for idea generation, for writing and debugging the analysis code,
+and for creating drafts of the paper text. All analyses were run on the real Criteo
+data, and the code and outputs are publicly available in this repository. Every
+result, number and statement in the paper was reviewed and verified by the team
+members, who edited the final text.
