@@ -53,6 +53,29 @@ def _ate(y, t):
     return d, se
 
 
+def feature_groups(X):
+    """Group id per row: rows with an identical feature vector share a group."""
+    key = pd.util.hash_pandas_object(pd.DataFrame(X), index=False).to_numpy()
+    return np.unique(key, return_inverse=True)[1]
+
+
+def boot_weights(X, n_boot, seed, cfg):
+    """Bootstrap resampling counts per row.
+
+    bootstrap_unit = feature_group (default): whole groups of identical feature
+    vectors are resampled together (cluster bootstrap), so duplicated users are
+    not treated as independent observations. bootstrap_unit = row: classic.
+    """
+    if cfg["evaluation"].get("bootstrap_unit", "feature_group") == "row":
+        yield from M.bootstrap_weights(len(X), n_boot, seed)
+        return
+    g = feature_groups(X)
+    n_g = g.max() + 1
+    rng = np.random.default_rng(seed)
+    for _ in range(n_boot):
+        yield np.bincount(rng.integers(0, n_g, n_g), minlength=n_g)[g]
+
+
 def holm(pvals):
     p = np.asarray(pvals, dtype=float)
     order = np.argsort(p)
@@ -173,7 +196,12 @@ def load_full_data(cfg, args):
         return D.make_synthetic(args.synthetic, cfg["seed"])
     path = args.raw or D.download(cfg, args.root)
     print("Reading the full file (about 1-3 minutes) ...", flush=True)
-    return D.load_full(path)
+    full = D.load_full(path)
+    if getattr(args, "dedup", False):
+        n0 = len(full)
+        full = full.drop_duplicates(ignore_index=True)
+        print(f"Deduplicated: {n0:,} -> {len(full):,} rows", flush=True)
+    return full
 
 
 def sample_and_split(full, cfg, seed, n_sample):
@@ -316,7 +344,7 @@ def step_train(cfg, args):
     d = _load_sample(args)
     pred_dir = os.path.join(args.results, "predictions")
     all_tuning = []
-    for outcome in [cfg["outcomes"]["primary"], cfg["outcomes"]["secondary"]]:
+    for outcome in args.outcomes:
         best, tuning = train_all(d, outcome, cfg, cfg["seed"], pred_dir)
         for m, (s_va, s_te) in best.items():
             np.savez_compressed(os.path.join(pred_dir, f"{outcome}__{m}.npz"), valid=s_va, test=s_te)
@@ -336,7 +364,7 @@ def step_evaluate(cfg, args):
     T = d["treatment"][te].astype(float)
     ev, top_k, B = cfg["evaluation"], cfg["evaluation"]["top_k"], cfg["evaluation"]["n_bootstrap"]
     rows, diff_rows, curve_rows, corr_rows = [], [], [], []
-    for outcome in [cfg["outcomes"]["primary"], cfg["outcomes"]["secondary"]]:
+    for outcome in args.outcomes:
         Y = d[outcome][te].astype(float)
         orders = {m: M.rank_order(_scores(args, outcome, m, "test"), cfg["seed"]) for m in ALL_METHODS}
         point = {m: M.summarize(Y[o], T[o], top_k=top_k) for m, o in orders.items()}
@@ -347,7 +375,7 @@ def step_evaluate(cfg, args):
                                    "uplift_curve_per_user": u_, "random_qini_per_user": p_ * qn[-1]})
         boot = {m: [] for m in orders}
         t0 = time.time()
-        for b, w in enumerate(M.bootstrap_weights(len(Y), B, cfg["seed"] + 7)):
+        for b, w in enumerate(boot_weights(d["X"][te], B, cfg["seed"] + 7, cfg)):
             for m, o in orders.items():
                 boot[m].append(M.summarize(Y[o], T[o], w=w[o], top_k=top_k))
             if (b + 1) % 250 == 0:
@@ -435,6 +463,7 @@ def step_budget(cfg, args):
     b = cfg["budget"]
     phi_grid = np.round(np.arange(0, 1 + 1e-9, b["phi_grid_step"]), 4)
     parts = {}
+    X_test = d["X"][d["split"] == 2]
     for name, code in [("valid", 1), ("test", 2)]:
         m = d["split"] == code
         parts[name] = (d[outcome][m].astype(float), d["treatment"][m].astype(float))
@@ -459,8 +488,8 @@ def step_budget(cfg, args):
             if with_ci:
                 ys2, ts2 = yt[o2], tt[o2]
                 vals = np.array([M.profit_curve(ys2, ts2, V, c, np.array([phi_grid[k]]), w=w[o2])[0]
-                                 for w in M.bootstrap_weights(len(ys2), cfg["evaluation"]["n_bootstrap"],
-                                                              cfg["seed"] + 11)])
+                                 for w in boot_weights(X_test, cfg["evaluation"]["n_bootstrap"],
+                                                       cfg["seed"] + 11, cfg)])
                 row["profit_test_ci_low"], row["profit_test_ci_high"] = M.ci(vals)
                 boot_profit[m] = vals
             rows.append(row)
@@ -532,6 +561,8 @@ def step_seeds(cfg, args):
             np.savez_compressed(cache, **d)
         print(f"seed {seed}: training ...", flush=True)
         best, tun = train_all(d, "visit", cfg, seed, pred_dir)
+        for m, (s_va, s_te) in best.items():
+            np.savez_compressed(os.path.join(pred_dir, f"visit__{m}.npz"), valid=s_va, test=s_te)
         tuning += tun
         rows += _seed_metrics(d, best, cfg, seed)
         pd.DataFrame(rows).to_csv(os.path.join(args.results, "seed_results.csv"), index=False)
@@ -584,9 +615,12 @@ def main():
     ap.add_argument("--results", default="results")
     ap.add_argument("--work", default=None, help="folder for the cached samples (default <root>/data)")
     ap.add_argument("--synthetic", type=int, default=0, help="use N synthetic rows instead of Criteo")
+    ap.add_argument("--dedup", action="store_true", help="drop exact duplicate rows of the full file first")
+    ap.add_argument("--outcomes", nargs="+", default=None, help="outcomes to train/evaluate (default: both)")
     args = ap.parse_args()
     cfg = load_cfg(args.config)
     args.n_sample = cfg["data"]["sample_size"]
+    args.outcomes = args.outcomes or [cfg["outcomes"]["primary"], cfg["outcomes"]["secondary"]]
     if args.synthetic:
         args.n_sample = min(args.n_sample, args.synthetic // 2)
         cfg["evaluation"]["n_bootstrap"] = 200

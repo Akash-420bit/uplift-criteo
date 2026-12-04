@@ -1,0 +1,94 @@
+### main: evaluate + budget with cluster bootstrap
+Fri Dec  4 15:26:04 UTC 2026
+
+===== step: evaluate =====
+  visit: bootstrap 250/1000 (52s)
+  visit: bootstrap 500/1000 (99s)
+  visit: bootstrap 750/1000 (142s)
+  visit: bootstrap 1000/1000 (186s)
+  conversion: bootstrap 250/1000 (44s)
+  conversion: bootstrap 500/1000 (89s)
+  conversion: bootstrap 750/1000 (138s)
+  conversion: bootstrap 1000/1000 (185s)
+evaluate done
+
+===== step: budget =====
+budget done
+### seeds (cached; saves selected scores)
+Fri Dec  4 15:35:15 UTC 2026
+
+===== step: seeds =====
+seed 1: training ...
+seed 2: training ...
+seed 3: training ...
+seed 4: training ...
+seeds done
+### dedup run
+Fri Dec  4 15:36:25 UTC 2026
+
+===== step: prepare =====
+Reading the full file (about 1-3 minutes) ...
+Deduplicated: 13,979,592 -> 12,323,845 rows
+Full data: 12,323,845 rows
+Simple random sample: 2,000,000 rows (seed 42)
+prepare done in 110s
+
+===== step: train =====
+  [visit] response cfg0 {'min_child_samples': 500, 'num_leaves': 15} ...
+  [visit] response cfg1 {'min_child_samples': 500, 'num_leaves': 63} ...
+  [visit] response cfg2 {'min_child_samples': 5000, 'num_leaves': 15} ...
+  [visit] response cfg3 {'min_child_samples': 5000, 'num_leaves': 63} ...
+  [visit] t_learner cfg0 {'min_child_samples': 500, 'num_leaves': 15} ...
+  [visit] t_learner cfg1 {'min_child_samples': 500, 'num_leaves': 63} ...
+  [visit] t_learner cfg2 {'min_child_samples': 5000, 'num_leaves': 15} ...
+  [visit] t_learner cfg3 {'min_child_samples': 5000, 'num_leaves': 63} ...
+  [visit] x_learner cfg0 {'min_child_samples': 500, 'num_leaves': 15} ...
+  [visit] x_learner cfg1 {'min_child_samples': 500, 'num_leaves': 63} ...
+  [visit] x_learner cfg2 {'min_child_samples': 5000, 'num_leaves': 15} ...
+  [visit] x_learner cfg3 {'min_child_samples': 5000, 'num_leaves': 63} ...
+  [visit] trans_out cfg0 {'min_child_samples': 2000, 'num_leaves': 15} ...
+  [visit] trans_out cfg1 {'min_child_samples': 2000, 'num_leaves': 31} ...
+  [visit] trans_out cfg2 {'min_child_samples': 10000, 'num_leaves': 15} ...
+  [visit] trans_out cfg3 {'min_child_samples': 10000, 'num_leaves': 31} ...
+  [visit] dr_learner cfg0 {'min_child_samples': 2000, 'num_leaves': 15} ...
+  [visit] dr_learner cfg1 {'min_child_samples': 2000, 'num_leaves': 31} ...
+  [visit] dr_learner cfg2 {'min_child_samples': 10000, 'num_leaves': 15} ...
+  [visit] dr_learner cfg3 {'min_child_samples': 10000, 'num_leaves': 31} ...
+  [visit] causal_forest cfg0 {'min_samples_leaf': 100} ...
+  [visit] causal_forest cfg1 {'min_samples_leaf': 500} ...
+train done
+
+===== step: evaluate =====
+  visit: bootstrap 250/1000 (48s)
+  visit: bootstrap 500/1000 (90s)
+  visit: bootstrap 750/1000 (135s)
+  visit: bootstrap 1000/1000 (183s)
+evaluate done
+
+===== step: budget =====
+budget done
+### robustness
+Fri Dec  4 15:54:27 UTC 2026
+
+===== robustness step: adjusted_full =====
+  [full] fold 0 nuisance models fitted (289s)
+  [full] fold 1 nuisance models fitted (270s)
+  [dedup] fold 0 nuisance models fitted (257s)
+  [dedup] fold 1 nuisance models fitted (253s)
+adjusted_full done
+
+===== robustness step: adjusted_eval =====
+adjusted_eval done
+
+===== robustness step: seed_inference =====
+  seed 42 done (284s)
+  seed 1 done (283s)
+  seed 2 done (288s)
+  seed 3 done (286s)
+  seed 4 done (295s)
+seed_inference done
+
+===== robustness step: cost_sensitivity =====
+cost_sensitivity done
+### ALL DONE
+Fri Dec  4 16:41:17 UTC 2026

@@ -55,6 +55,7 @@ models:
 
 evaluation:
   n_bootstrap: 1000           # paired bootstrap resamples of the test users
+  bootstrap_unit: feature_group   # resample groups of identical feature vectors together (cluster bootstrap)
   top_k: [0.10, 0.20, 0.30]
   curve_points: 101            # points stored for plotting curves
 
@@ -66,3 +67,4 @@ budget:
   sensitivity:
     V: [50, 100, 200]
     c: [0.5, 1.0, 1.5, 2.0, 3.0]
+    c_impression: [10, 20, 40, 80]   # cost per DELIVERED ad impression (only exposed users cost money)

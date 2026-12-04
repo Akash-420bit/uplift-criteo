@@ -1,0 +1,6 @@
+metric,value
+rows_full_file,12323845.0
+exact_duplicate_rows_full_file,0.0
+duplicate_feature_vectors_full_file,464404.0
+test_rows_with_feature_vector_in_train,0.0
+same_share_if_split_ignored_duplicates,0.00744625

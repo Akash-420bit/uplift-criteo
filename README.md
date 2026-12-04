@@ -48,6 +48,11 @@ outcomes `visit` and `conversion`, and `exposure`. See [`docs/data_dictionary.md
   `go.criteo.net/...` redirects to a Criteo storage server that was unreachable in
   November 2026, so the default source is a byte-identical GitHub copy; the checksum
   proves it is the same file.)
+* **Data audit (final submission):** 11.8% of the published rows are exact duplicates;
+  95.9% of these copies are treated users with no visit or conversion. Treated and
+  control users differ in all 12 features. All causal and financial results are
+  therefore reported as conditional, with deduplicated and propensity/AIPW-adjusted
+  versions (see Tables I and III of the paper).
 * We use a **simple random sample of 2,000,000 users** (seed 42), split 60/20/20 into
   train / validation / test, stratified by treatment × visit, with identical feature
   vectors kept in the same split (the file contains many duplicate rows).
@@ -76,6 +81,17 @@ python -m src.pipeline --step all        # downloads data, runs everything, writ
 ```
 
 Individual steps: `--step prepare | train | evaluate | exposure | budget | seeds | report`.
+
+Robustness analyses added for the final submission (run after the pipeline):
+
+```bash
+python -m src.pipeline --step prepare --dedup --outcomes visit --work data/dedup --results results/dedup
+python -m src.pipeline --step train   --dedup --outcomes visit --work data/dedup --results results/dedup
+python -m src.pipeline --step evaluate --dedup --outcomes visit --work data/dedup --results results/dedup
+python -m src.pipeline --step budget  --dedup --outcomes visit --work data/dedup --results results/dedup
+python -m src.robustness --step all     # adjusted effects, adjusted ranking, five-seed inference, cost sensitivity
+python -m src.pipeline --step report    # regenerates all tables, including the new ones
+```
 The `seeds` step (4 extra seeds) is the slowest; everything else does not need it.
 Quick test on synthetic data with the same columns (≈30 s, writes elsewhere):
 
@@ -93,6 +109,8 @@ python -m src.pipeline --step all --synthetic 200000 --results /tmp/synthetic_re
 | evaluate (1,000 paired bootstrap resamples, 7 scores × 2 outcomes) | ≈ 6 min | 10–15 min |
 | exposure, budget, report | ≈ 2 min | 3–5 min |
 | seeds (4 extra seeds, visit only; optional) | ≈ 45 min | 1.5–2.5 h |
+| deduplicated rerun (prepare, train, evaluate, budget; visit) | ≈ 25 min | 1–1.5 h |
+| robustness (adjusted effects, adjusted ranking, five-seed inference, cost sensitivity) | ≈ 55 min | 2–3 h |
 
 All seeds are fixed in `config.yaml`; re-running gives identical model scores
 (checked: maximum absolute difference 0 for the X-learner, 8·10⁻¹⁷ for the causal forest).
@@ -127,24 +145,20 @@ paper/main.tex, main.pdf     the submitted paper (single LaTeX file; tables inli
 
 All numbers in the paper come from these files (test split, 400,000 users, unless noted).
 
-| Paper item | File(s) |
+| Paper item (final submission) | File(s) |
 |---|---|
-| Table: dataset profile (+ duplicate rows) | `results/dataset_profile.csv`, `results/data_quality.csv` → `results/tables/tab_dataset_profile.tex` |
-| Table: randomization audit (SMD, z-tests, classifier AUC) | `results/randomization_check.csv`, `results/imbalance_tests.csv` → `results/tables/tab_randomization.tex` |
-| Regression-adjusted vs unadjusted effect | `results/imbalance_tests.csv` |
-| Table: main results, visit (AUQC, top-k, CIs, paired differences, Holm) | `results/main_results.csv`, `results/paired_differences.csv` → `results/tables/tab_main_results.tex` |
-| Conversion results | same files (outcome = conversion) → `results/tables/tab_conversion.tex` |
-| Table: robustness over 5 seeds | `results/seed_results.csv`, `results/seed_summary.csv` → `results/tables/tab_seeds.tex` |
-| Table: ITT and complier effect (CACE) | `results/exposure_full.csv` → `results/tables/tab_exposure.tex` |
-| Fig.: exposure and uplift by score decile | `results/exposure_by_decile.csv`, `results/exposure_summary.csv` → `results/figures/exposure_by_decile.{pdf,png}` |
-| Table: budget simulation | `results/budget_simulation.csv` → `results/tables/tab_budget.tex` |
-| Fig.: Qini curves (visit) | `results/figures/qini_curves_visit.{pdf,png}` (data: `results/qini_curves.csv`) |
-| Fig.: uplift in top 10/20/30% with CIs | `results/figures/uplift_topk_visit.{pdf,png}` |
-| Fig.: profit vs targeting fraction | `results/figures/profit_vs_targeting_fraction.{pdf,png}` (data: `results/profit_curves.csv`) |
-| Sensitivity grid over (V, c) | `results/sensitivity_grid.csv` |
-| Tuning (all settings, validation AUQC used for selection; test AUQC recorded for reporting only) and hybrid weights | `results/tuning.csv`, `results/seed_tuning.csv` |
-| Rank correlation between model scores | `results/score_correlations.csv` |
-| Software versions / console log of the run | `results/run_environment.json`, `results/run_log.txt` |
+| Table I: audit and effect estimates (SMD, propensity, unadjusted / regression / IPW / AIPW ITT, CACE), full and deduplicated file | `results/adjusted_effects.csv`, `results/propensity_summary.csv`, `results/randomization_check.csv`, `results/imbalance_tests.csv`, `results/dedup/` → `results/tables/tab_adjusted.tex` |
+| Duplicate-row profile (who the 1,655,747 copies are) | `results/duplicate_profile.csv`, `results/data_quality.csv` |
+| Table II: visit ranking quality, seed 42 (AUQC, top-k uplift, paired differences, Holm) | `results/main_results.csv`, `results/paired_differences.csv` → `results/tables/tab_main_results.tex` |
+| Table III: robustness of the paired differences (original vs deduplicated file, IPW and AIPW adjustment) | `results/paired_differences.csv`, `results/dedup/paired_differences.csv`, `results/adjusted_paired_differences.csv` → `results/tables/tab_robust.tex` |
+| Table IV: five seeds (per-seed bootstrap + Holm, between-seed t-intervals) | `results/seed_inference_metrics.csv`, `results/seed_inference_differences.csv`, `results/seed_across_summary.csv` → `results/tables/tab_seed_across.tex` |
+| Table V: budget accounting (contacts, exposures, realized / baseline / incremental visits, value, cost, profit) | `results/budget_accounting.csv`, `results/budget_simulation.csv` → `results/tables/tab_accounting.tex` |
+| Table VI: cost sensitivity, per contact vs per impression, five seeds | `results/cost_sensitivity.csv` (full grid), `results/cost_sensitivity_summary.csv` → `results/tables/tab_cost.tex` |
+| Fig. 1: Qini curves (visit) | `results/figures/qini_curves_visit.{pdf,png}` (data: `results/qini_curves.csv`) |
+| Fig. 2: exposure and uplift by score decile | `results/exposure_by_decile.csv`, `results/exposure_summary.csv` → `results/figures/exposure_by_decile.{pdf,png}` |
+| Hybrid weights, tuning (validation AUQC used for selection; test AUQC recorded for reporting only) | `results/tuning.csv`, `results/seed_tuning.csv` |
+| Conversion results, score correlations, earlier figures | `results/main_results.csv`, `results/score_correlations.csv`, `results/figures/` |
+| Software versions / console log | `results/run_environment.json`, `results/run_log.txt` |
 
 **Metric definitions** (implemented in `src/metrics.py`). Users are sorted by model score.
 Qini curve Q(k) = Y_T(k) − Y_C(k)·N_T(k)/N_C(k). AUQC = area between the model's Qini
@@ -153,8 +167,9 @@ per 1,000 users). Top-k uplift = visit rate of treated minus control among the t
 users. Profit per 1,000 users Π(φ) = 1000·(V·U(φN)/N − c·φ), where
 U(k) = k·(ȳ_T(k) − ȳ_C(k)) are the incremental visits if all top-k users are contacted;
 φ is chosen on the validation split and profit is reported on the test split.
-Confidence intervals: 1,000 paired bootstrap resamples of test users (percentile 95% CIs);
-the ranking is fixed and the same resampled users are used for every method. Two-sided
+Confidence intervals: 1,000 paired bootstrap resamples (percentile 95% CIs). Groups of
+users with an identical feature vector are resampled together (cluster bootstrap), the
+ranking is fixed, and the same resample is used for every method. Two-sided
 bootstrap p-values of the 24 comparisons with the response model (per outcome) are
 Holm-corrected. Complier effect: CACE = ITT / P(exposed | treated), delta-method CI.
 

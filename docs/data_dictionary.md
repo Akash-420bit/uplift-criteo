@@ -12,7 +12,10 @@ was prevented from being targeted by advertising (control group).
 another row, and 2,120,151 rows repeat another row's feature vector. A naive random
 split therefore puts identical users in both the training and the test set (3.7% of
 test users in our sample). The pipeline keeps identical feature vectors in the same
-split. Counts are recomputed in `results/data_quality.csv`.
+split. Counts are recomputed in `results/data_quality.csv`. The copies are not random:
+95.9% are treated, none has a visit or conversion, and one record occurs up to 19 times
+(`results/duplicate_profile.csv`). The final analysis therefore also reruns the pipeline
+on the deduplicated file (12,323,845 rows; `results/dedup/`).
 
 | Column | Type | Meaning | Used in this project as |
 |---|---|---|---|

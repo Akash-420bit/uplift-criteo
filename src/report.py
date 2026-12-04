@@ -274,6 +274,143 @@ def tab_exposure(expo, out_dir):
     _write(out_dir, "tab_exposure", body)
 
 
+# ----------------------------------------------------------------------------- final-revision tables
+def _ci_str(est, lo, hi, scale, nd, sign=True, star=False):
+    return (_num(est * scale, nd, sign) + f" [{_num(lo * scale, nd)}, {_num(hi * scale, nd)}]"
+            + ("$^{*}$" if star else ""))
+
+
+def tab_adjusted(results, out_dir):
+    """Audit + effect estimates under different adjustments, full and deduplicated file."""
+    a = pd.read_csv(os.path.join(results, "adjusted_effects.csv"))
+    q = pd.read_csv(os.path.join(results, "data_quality.csv")).set_index("metric").value
+    imb = {"full": pd.read_csv(os.path.join(results, "imbalance_tests.csv")).set_index("analysis")}
+    rc = {"full": pd.read_csv(os.path.join(results, "randomization_check.csv"))}
+    dd = os.path.join(results, "dedup")
+    if os.path.exists(os.path.join(dd, "imbalance_tests.csv")):
+        imb["dedup"] = pd.read_csv(os.path.join(dd, "imbalance_tests.csv")).set_index("analysis")
+        rc["dedup"] = pd.read_csv(os.path.join(dd, "randomization_check.csv"))
+    prop = pd.read_csv(os.path.join(results, "propensity_summary.csv")).set_index("data")
+
+    def g(data, outcome, quantity, est):
+        r = a[(a.data == data) & (a.outcome == outcome) & (a.quantity == quantity) & (a.estimator == est)].iloc[0]
+        return r
+
+    def ci(r, scale=100, nd=3):
+        return f"{_num(r.estimate * scale, nd)} [{_num(r.ci_low * scale, nd)}, {_num(r.ci_high * scale, nd)}]"
+
+    cols = [c for c in ["full", "dedup"] if c in imb]
+    head = " & " + " & ".join({"full": "Full file", "dedup": "Deduplicated"}[c] for c in cols) + " \\\\\n"
+    lines = "Rows & " + " & ".join(f"{int(a[a.data == c].n_rows.iloc[0]):,}" for c in cols) + " \\\\\n"
+    lines += "Max $|$SMD$|$ / max $|z|$ & " + " & ".join(
+        f"{rc[c].smd_full_file.abs().max():.3f} / {rc[c].z_full_file.abs().max():.1f}" for c in cols) + " \\\\\n"
+    lines += "Propensity AUC (cross-fitted) & " + " & ".join(f"{prop.loc[c, 'auc_out_of_fold']:.4f}" for c in cols) + " \\\\\n"
+    lines += "Propensity 1st--99th pct. & " + " & ".join(
+        f"{prop.loc[c, 'e_p01']:.3f}--{prop.loc[c, 'e_p99']:.3f}" for c in cols) + " \\\\\n"
+    lines += "\\midrule\n\\multicolumn{%d}{l}{\\textit{Visit effect of assignment, ITT (pp)}} \\\\\n" % (1 + len(cols))
+    lines += "Unadjusted & " + " & ".join(ci(g(c, "visit", "itt", "unadjusted")) for c in cols) + " \\\\\n"
+    lines += "Linear regression & " + " & ".join(
+        f"{_num(imb[c].loc['visit_ate_regression_adjusted', 'value'] * 100, 3)}" for c in cols) + " \\\\\n"
+    lines += "IPW (estimated propensity) & " + " & ".join(
+        f"{_num(g(c, 'visit', 'itt', 'ipw').estimate * 100, 3)}" for c in cols) + " \\\\\n"
+    lines += "AIPW (cross-fitted) & " + " & ".join(ci(g(c, "visit", "itt", "aipw")) for c in cols) + " \\\\\n"
+    lines += "\\midrule\n\\multicolumn{%d}{l}{\\textit{Exposure and effect on exposed users (CACE)}} \\\\\n" % (1 + len(cols))
+    lines += "Exposed among treated (\\%) & " + " & ".join(
+        f"{g(c, 'exposure', 'exposure_rate_treated', 'unadjusted').estimate * 100:.2f}" for c in cols) + " \\\\\n"
+    lines += "Visit CACE, unadjusted (pp) & " + " & ".join(ci(g(c, "visit", "cace", "unadjusted"), 100, 2) for c in cols) + " \\\\\n"
+    lines += "Visit CACE, AIPW (pp) & " + " & ".join(ci(g(c, "visit", "cace", "aipw"), 100, 2) for c in cols) + " \\\\\n"
+    lines += "Conversion CACE, AIPW (pp) & " + " & ".join(ci(g(c, "conversion", "cace", "aipw"), 100, 2) for c in cols) + " \\\\\n"
+    body = ("\\begin{tabular}{l" + "r" * len(cols) + "}\n\\toprule\n" + head + "\\midrule\n" + lines
+            + "\\bottomrule\n\\end{tabular}\n")
+    _write(out_dir, "tab_adjusted", body)
+
+
+def tab_robust(results, out_dir):
+    """Paired differences to the response model under alternative inference (seed 42)."""
+    main = pd.read_csv(os.path.join(results, "paired_differences.csv"))
+    main = main[main.outcome == "visit"]
+    adj = pd.read_csv(os.path.join(results, "adjusted_paired_differences.csv"))
+    ddp = os.path.join(results, "dedup", "paired_differences.csv")
+    dd = pd.read_csv(ddp) if os.path.exists(ddp) else None
+
+    def cell(df, m, k, col="difference_vs_response", scale=100, nd=2):
+        r = df[(df.method == m) & (df.metric == k)].iloc[0]
+        return _ci_str(r[col], r.ci_low, r.ci_high, scale, nd, star=bool(r.significant_holm_5pct))
+
+    lines = ""
+    for m in ALL_METHODS[1:]:
+        c = [cell(main, m, "auqc", scale=1000), cell(dd, m, "auqc", scale=1000) if dd is not None else "--",
+             cell(main, m, "uplift_top10"), cell(dd, m, "uplift_top10") if dd is not None else "--",
+             cell(adj, m, "ipw_uplift_top10"), cell(adj, m, "aipw_uplift_top10")]
+        lines += f"{SHORT[m]} & " + " & ".join(c) + " \\\\\n"
+    body = ("\\begin{tabular}{lcccccc}\n\\toprule\n & \\multicolumn{2}{c}{$\\Delta$AUQC ($\\times10^3$)} & "
+            "\\multicolumn{4}{c}{$\\Delta$ Top-10\\% uplift (pp)} \\\\\n\\cmidrule(lr){2-3}\\cmidrule(lr){4-7}\n"
+            "Method & Main & Dedup. & Main & Dedup. & IPW & AIPW \\\\\n\\midrule\n" + lines
+            + "\\bottomrule\n\\end{tabular}\n")
+    _write(out_dir, "tab_robust", body)
+
+
+def tab_seed_across(results, out_dir):
+    acr = pd.read_csv(os.path.join(results, "seed_across_summary.csv"))
+    met = pd.read_csv(os.path.join(results, "seed_inference_metrics.csv"))
+    n = int(acr.n_seeds.max())
+    lines = ""
+    for m in ALL_METHODS:
+        cells = []
+        for k, sc, nd in [("auqc", 1000, 2), ("uplift_top10", 100, 2), ("profit", 1, 0)]:
+            v = met[(met.method == m) & (met.metric == k)].estimate * sc
+            absval = f"{v.mean():.{nd}f} $\\pm$ {v.std(ddof=1):.{nd}f}"
+            if m == "response":
+                cells += [absval, "--"]
+            else:
+                r = acr[(acr.method == m) & (acr.metric == k)].iloc[0]
+                cells += [absval, f"{_num(r.mean_difference * sc, nd, True)} [{_num(r.t_ci_low * sc, nd)}, "
+                                  f"{_num(r.t_ci_high * sc, nd)}] ({int(r.seeds_significant_positive_holm)}/{n})"]
+        lines += f"{SHORT[m]} & " + " & ".join(cells) + " \\\\\n"
+    body = ("\\begin{tabular}{lcccccc}\n\\toprule\n & \\multicolumn{2}{c}{AUQC ($\\times10^3$)} & "
+            "\\multicolumn{2}{c}{Top-10\\% uplift (pp)} & \\multicolumn{2}{c}{Profit per 1,000} \\\\\n"
+            "\\cmidrule(lr){2-3}\\cmidrule(lr){4-5}\\cmidrule(lr){6-7}\n"
+            "Method & mean $\\pm$ SD & $\\Delta$ [95\\% CI] (sig.) & mean $\\pm$ SD & $\\Delta$ [95\\% CI] (sig.) & "
+            "mean $\\pm$ SD & $\\Delta$ [95\\% CI] (sig.) \\\\\n\\midrule\n" + lines + "\\bottomrule\n\\end{tabular}\n")
+    _write(out_dir, "tab_seed_across", body)
+
+
+def tab_cost(results, out_dir, V=100):
+    s = pd.read_csv(os.path.join(results, "cost_sensitivity_summary.csv"))
+    s = s[s.V == V]
+    lines = ""
+    for r in s.itertuples():
+        model = "per contact" if r.cost_model == "per_contact" else "per impression"
+        if abs(r.best_mean) < 1e-9 and abs(r.response_mean) < 1e-9:      # every ranking chose phi* = 0
+            lines += (f"{model} & {r.c:g} & {_num(r.contact_all_mean, 0)} & 0 & no targeting & 0 & -- & -- \\\\\n")
+            continue
+        lines += (f"{model} & {r.c:g} & {_num(r.contact_all_mean, 0)} & {_num(r.response_mean, 0)} & "
+                  f"{SHORT[r.best_method]} & {_num(r.best_mean, 0)} & {_num(r.best_minus_response_mean, 0, True)} "
+                  f"[{_num(r.best_minus_response_t_ci_low, 0)}, {_num(r.best_minus_response_t_ci_high, 0)}] & "
+                  f"{int(r.seeds_best_beats_response)}/5 \\\\\n")
+    body = ("\\begin{tabular}{lrrrlrlc}\n\\toprule\nCost & $c$ & All & Resp. & Best method & Best & "
+            "$\\Delta$ vs Resp. [95\\% CI] & $>$Resp. \\\\\n\\midrule\n" + lines + "\\bottomrule\n\\end{tabular}\n")
+    _write(out_dir, "tab_cost", body)
+
+
+def tab_accounting(results, out_dir):
+    acc = pd.read_csv(os.path.join(results, "budget_accounting.csv"))
+    bud = pd.read_csv(os.path.join(results, "budget_simulation.csv")).set_index("policy")
+    names = {"contact_all": "Contact everyone", **SHORT}
+    lines = ""
+    for r in acc.itertuples():
+        ci = ""
+        if r.policy in bud.index and not pd.isna(bud.loc[r.policy].get("profit_test_ci_low", np.nan)):
+            ci = f" [{_num(bud.loc[r.policy, 'profit_test_ci_low'], 0)}, {_num(bud.loc[r.policy, 'profit_test_ci_high'], 0)}]"
+        lines += (f"{names[r.policy]} & {r.phi * 100:.0f}\\% & {r.contacts:.0f} & {r.expected_ad_exposures:.1f} & "
+                  f"{r.realized_visits_if_contacted:.1f} & {r.visits_without_contact:.1f} & {r.incremental_visits:.2f} & "
+                  f"{r.value:.0f} & {r.cost:.0f} & {_num(r.profit, 0)}{ci} \\\\\n")
+    body = ("\\begin{tabular}{lrrrrrrrrl}\n\\toprule\nPolicy & $\\phi^*$ & Contacts & Exposures & Visits & "
+            "Visits w/o & Incr. & Value & Cost & Profit [95\\% CI] \\\\\n & & & & (realized) & contact & visits & "
+            "($V$) & ($c$) & \\\\\n\\midrule\n" + lines + "\\bottomrule\n\\end{tabular}\n")
+    _write(out_dir, "tab_accounting", body)
+
+
 def _plot_methods(results):
     """Methods drawn in figures: the hybrid is left out when its validation-chosen
     weight is 0 or 1, because it is then identical to one of its components."""
@@ -308,3 +445,8 @@ def make_all(cfg, results):
         fig_exposure(rd("exposure_by_decile.csv"), fig_dir)
     if os.path.exists(os.path.join(results, "seed_summary.csv")):
         tab_seeds(rd("seed_summary.csv"), tab_dir)
+    for f, fn in [("adjusted_effects.csv", tab_adjusted), ("adjusted_paired_differences.csv", tab_robust),
+                  ("seed_across_summary.csv", tab_seed_across), ("cost_sensitivity_summary.csv", tab_cost),
+                  ("budget_accounting.csv", tab_accounting)]:
+        if os.path.exists(os.path.join(results, f)):
+            fn(results, tab_dir)
