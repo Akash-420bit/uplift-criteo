@@ -411,6 +411,155 @@ def tab_accounting(results, out_dir):
     _write(out_dir, "tab_accounting", body)
 
 
+# ----------------------------------------------------------------------------- final-revision figures
+EST_COLORS = {"Main (seed 42)": "#2a78d6", "Deduplicated": "#eb6834", "IPW-adjusted": "#1baf7a",
+              "AIPW-adjusted": "#eda100", "Five-seed mean": "#e87ba4"}
+EST_MARKERS = {"Main (seed 42)": "o", "Deduplicated": "s", "IPW-adjusted": "^", "AIPW-adjusted": "v",
+               "Five-seed mean": "D"}
+
+
+def fig_overview(curves, main, prof_curves, budget, cfg, out_dir):
+    """Full-width, three panels: (a) Qini curves, (b) top-k uplift, (c) profit vs targeting fraction."""
+    top_k = cfg["evaluation"]["top_k"]
+    with plt.rc_context({"font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5,
+                         "legend.fontsize": 7.5, "axes.titlesize": 8.5}):
+        fig, ax = plt.subplots(1, 3, figsize=(7.16, 2.55))
+        c = curves[curves.outcome == "visit"]
+        for m in FIG_METHODS:
+            d = c[c.method == m]
+            _line(ax[0], d.phi * 100, d.qini_per_user * 1000, m)
+        d = c[c.method == "response"]
+        _line(ax[0], d.phi * 100, d.random_qini_per_user * 1000, "random", label="Random")
+        ax[0].set(xlabel="Users targeted (%)", ylabel="Incremental visits per 1,000", xlim=(0, 100),
+                  title="(a) Qini curves")
+        dm = main[main.outcome == "visit"]
+        n = len(FIG_METHODS)
+        width = 0.8 / n
+        xs = np.arange(len(top_k))
+        for j, m in enumerate(FIG_METHODS):
+            rr = [dm[(dm.method == m) & (dm.metric == f"uplift_top{int(round(k * 100))}")].iloc[0] for k in top_k]
+            est = np.array([r.estimate for r in rr]) * 100
+            lo, hi = np.array([r.ci_low for r in rr]) * 100, np.array([r.ci_high for r in rr]) * 100
+            ax[1].bar(xs + (j - (n - 1) / 2) * width, est, width * 0.88, color=COLORS[m],
+                      yerr=[est - lo, hi - est], error_kw={"elinewidth": 0.6, "capsize": 1.2, "ecolor": "#3a3936"})
+        ate = dm[(dm.method == "response") & (dm.metric == "ate")].iloc[0].estimate * 100
+        ax[1].axhline(ate, color=COLORS["random"], ls="--", lw=0.9)
+        ax[1].text(0.98, 0.97, f"dashed: all users ({ate:.2f} pp)", transform=ax[1].transAxes, fontsize=6.8,
+                   color="#52514e", ha="right", va="top")
+        ax[1].set_xticks(xs, [f"Top {int(round(k * 100))}%" for k in top_k])
+        ax[1].set(ylabel="Observed visit uplift (pp)", title="(b) Uplift among top-ranked users")
+        ax[1].grid(axis="x", visible=False)
+        for m in FIG_METHODS + ["random"]:
+            d = prof_curves[prof_curves.method == m]
+            _line(ax[2], d.phi * 100, d.profit_test, m)
+            if m in MARKERS:
+                r = budget[budget.policy == m].iloc[0]
+                ax[2].plot(r.phi_selected * 100, r.profit_test, marker=MARKERS[m], color=COLORS[m], ms=5,
+                           mec="white", mew=0.7, ls="none")
+        ax[2].axhline(0, color="#52514e", lw=0.6)
+        ax[2].set(xlabel="Targeting fraction $\\phi$ (%)", ylabel="Profit per 1,000 users", xlim=(0, 100),
+                  title=f"(c) Profit, $V={cfg['budget']['V']:g}$, $c={cfg['budget']['c']:g}$")
+        handles, labels = ax[0].get_legend_handles_labels()
+        fig.legend(handles, labels, loc="lower center", ncol=len(labels), frameon=False,
+                   bbox_to_anchor=(0.5, -0.06), columnspacing=1.2, handlelength=2.2)
+        fig.tight_layout(rect=(0, 0.07, 1, 1), w_pad=1.2)
+        _save(fig, out_dir, "overview_visit")
+
+
+def fig_effects(results, out_dir):
+    """Effect of assignment (ITT) and of exposure (CACE): unadjusted vs adjusted, full vs deduplicated."""
+    a = pd.read_csv(os.path.join(results, "adjusted_effects.csv"))
+    imb = {"full": pd.read_csv(os.path.join(results, "imbalance_tests.csv")).set_index("analysis")}
+    if os.path.exists(os.path.join(results, "dedup", "imbalance_tests.csv")):
+        imb["dedup"] = pd.read_csv(os.path.join(results, "dedup", "imbalance_tests.csv")).set_index("analysis")
+    data = [("full", "Full file", "#2a78d6", "o"), ("dedup", "Deduplicated", "#eb6834", "s")]
+    with plt.rc_context({"font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5,
+                         "legend.fontsize": 7.5, "axes.titlesize": 8.5}):
+        fig, ax = plt.subplots(1, 2, figsize=(COL_W, 2.0), gridspec_kw={"width_ratios": [1.15, 1]})
+        rows_itt = [("unadjusted", "Unadjusted"), ("ols", "Regression"), ("ipw", "IPW"), ("aipw", "AIPW")]
+        rows_cace = [("unadjusted", "Unadjusted"), ("aipw", "AIPW")]
+        for j, (key, lab, col, mk) in enumerate(data):
+            if key not in imb:
+                continue
+            off = (j - 0.5) * 0.28
+            for i, (est, _) in enumerate(rows_itt):
+                if est == "ols":
+                    v, lo, hi = imb[key].loc["visit_ate_regression_adjusted", "value"], np.nan, np.nan
+                else:
+                    r = a[(a.data == key) & (a.outcome == "visit") & (a.quantity == "itt") & (a.estimator == est)].iloc[0]
+                    v, lo, hi = r.estimate, r.ci_low, r.ci_high
+                y = len(rows_itt) - 1 - i + off
+                if not np.isnan(lo):
+                    ax[0].plot([lo * 100, hi * 100], [y, y], color=col, lw=1.2)
+                ax[0].plot(v * 100, y, marker=mk, color=col, ms=5, ls="none", label=lab if i == 0 else None)
+            for i, (est, _) in enumerate(rows_cace):
+                r = a[(a.data == key) & (a.outcome == "visit") & (a.quantity == "cace") & (a.estimator == est)].iloc[0]
+                y = len(rows_cace) - 1 - i + off
+                ax[1].plot([r.ci_low * 100, r.ci_high * 100], [y, y], color=col, lw=1.2)
+                ax[1].plot(r.estimate * 100, y, marker=mk, color=col, ms=5, ls="none")
+        ax[0].set_yticks(range(len(rows_itt)), [l for _, l in rows_itt][::-1])
+        ax[1].set_yticks(range(len(rows_cace)), [l for _, l in rows_cace][::-1])
+        ax[0].set(xlabel="Visit ITT (pp)", title="(a) Assignment", xlim=(0.4, 1.8))
+        ax[0].set_xticks([0.5, 1.0, 1.5])
+        ax[1].set(xlabel="Visit CACE (pp)", title="(b) Exposure")
+        ax[1].set_ylim(-0.6, 1.6)
+        ax[1].set_xlim(15, 45)
+        for x in ax:
+            x.grid(axis="y", visible=False)
+        h, l = ax[0].get_legend_handles_labels()
+        fig.legend(h, l, frameon=False, loc="lower center", ncol=2, bbox_to_anchor=(0.55, -0.02),
+                   handletextpad=0.3)
+        fig.tight_layout(rect=(0, 0.1, 1, 1), w_pad=0.8)
+        _save(fig, out_dir, "effects_adjusted")
+
+
+def fig_robust(results, out_dir):
+    """Top-10% uplift gain over the response model under every robustness check."""
+    main = pd.read_csv(os.path.join(results, "paired_differences.csv"))
+    main = main[(main.outcome == "visit") & (main.metric == "uplift_top10")].set_index("method")
+    adj = pd.read_csv(os.path.join(results, "adjusted_paired_differences.csv")).set_index(["metric", "method"])
+    ddp = os.path.join(results, "dedup", "paired_differences.csv")
+    dd = pd.read_csv(ddp) if os.path.exists(ddp) else None
+    if dd is not None:
+        dd = dd[dd.metric == "uplift_top10"].set_index("method")
+    acr = pd.read_csv(os.path.join(results, "seed_across_summary.csv"))
+    acr = acr[acr.metric == "uplift_top10"].set_index("method")
+    methods = [m for m in ALL_METHODS[1:] if m != "hybrid"]          # hybrid = X-learner in the main run
+    series = [("Main (seed 42)", lambda m: (main.loc[m, "difference_vs_response"], main.loc[m, "ci_low"],
+                                            main.loc[m, "ci_high"], main.loc[m, "significant_holm_5pct"]))]
+    if dd is not None:
+        series.append(("Deduplicated", lambda m: (dd.loc[m, "difference_vs_response"], dd.loc[m, "ci_low"],
+                                                  dd.loc[m, "ci_high"], dd.loc[m, "significant_holm_5pct"])))
+    for name, key in [("IPW-adjusted", "ipw_uplift_top10"), ("AIPW-adjusted", "aipw_uplift_top10")]:
+        series.append((name, lambda m, key=key: (adj.loc[(key, m), "difference_vs_response"], adj.loc[(key, m), "ci_low"],
+                                                 adj.loc[(key, m), "ci_high"], adj.loc[(key, m), "significant_holm_5pct"])))
+    series.append(("Five-seed mean", lambda m: (acr.loc[m, "mean_difference"], acr.loc[m, "t_ci_low"],
+                                                acr.loc[m, "t_ci_high"], acr.loc[m, "t_ci_low"] > 0)))
+    with plt.rc_context({"font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5,
+                         "legend.fontsize": 7}):
+        fig, ax = plt.subplots(figsize=(COL_W, 2.9))
+        k = len(series)
+        for i, m in enumerate(methods):
+            for j, (name, f) in enumerate(series):
+                v, lo, hi, sig = f(m)
+                y = len(methods) - 1 - i + (k - 1) / 2 * 0.15 - j * 0.15
+                ax.plot([lo * 100, hi * 100], [y, y], color=EST_COLORS[name], lw=1.1)
+                ax.plot(v * 100, y, marker=EST_MARKERS[name], ms=4.5, ls="none", mec=EST_COLORS[name],
+                        mfc=EST_COLORS[name] if sig else "white", mew=1.0)
+        ax.axvline(0, color="#52514e", lw=0.8)
+        ax.set_yticks(range(len(methods)), [SHORT[m] for m in methods][::-1])
+        ax.set_xlabel("Top-10% visit uplift minus response model (pp)")
+        ax.grid(axis="y", visible=False)
+        from matplotlib.lines import Line2D
+        hs = [Line2D([], [], color=EST_COLORS[n], marker=EST_MARKERS[n], ms=4.5, lw=1.1) for n, _ in series]
+        hs += [Line2D([], [], color="#52514e", marker="o", ms=4.5, ls="none", mfc="#52514e"),
+               Line2D([], [], color="#52514e", marker="o", ms=4.5, ls="none", mfc="white")]
+        ls_ = [n for n, _ in series] + ["filled: significant", "open: not significant"]
+        ax.legend(hs, ls_, frameon=False, ncol=3, loc="upper center", bbox_to_anchor=(0.42, 1.27),
+                  columnspacing=0.8, handletextpad=0.3)
+        _save(fig, out_dir, "robust_top10")
+
+
 def _plot_methods(results):
     """Methods drawn in figures: the hybrid is left out when its validation-chosen
     weight is 0 or 1, because it is then identical to one of its components."""
@@ -445,6 +594,12 @@ def make_all(cfg, results):
         fig_exposure(rd("exposure_by_decile.csv"), fig_dir)
     if os.path.exists(os.path.join(results, "seed_summary.csv")):
         tab_seeds(rd("seed_summary.csv"), tab_dir)
+    fig_overview(curves, main, rd("profit_curves.csv"), budget, cfg, fig_dir)
+    if os.path.exists(os.path.join(results, "adjusted_effects.csv")):
+        fig_effects(results, fig_dir)
+    if os.path.exists(os.path.join(results, "seed_across_summary.csv")) and \
+            os.path.exists(os.path.join(results, "adjusted_paired_differences.csv")):
+        fig_robust(results, fig_dir)
     for f, fn in [("adjusted_effects.csv", tab_adjusted), ("adjusted_paired_differences.csv", tab_robust),
                   ("seed_across_summary.csv", tab_seed_across), ("cost_sensitivity_summary.csv", tab_cost),
                   ("budget_accounting.csv", tab_accounting)]:

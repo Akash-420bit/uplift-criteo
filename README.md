@@ -150,12 +150,14 @@ All numbers in the paper come from these files (test split, 400,000 users, unles
 | Table I: audit and effect estimates (SMD, propensity, unadjusted / regression / IPW / AIPW ITT, CACE), full and deduplicated file | `results/adjusted_effects.csv`, `results/propensity_summary.csv`, `results/randomization_check.csv`, `results/imbalance_tests.csv`, `results/dedup/` → `results/tables/tab_adjusted.tex` |
 | Duplicate-row profile (who the 1,655,747 copies are) | `results/duplicate_profile.csv`, `results/data_quality.csv` |
 | Table II: visit ranking quality, seed 42 (AUQC, top-k uplift, paired differences, Holm) | `results/main_results.csv`, `results/paired_differences.csv` → `results/tables/tab_main_results.tex` |
-| Table III: robustness of the paired differences (original vs deduplicated file, IPW and AIPW adjustment) | `results/paired_differences.csv`, `results/dedup/paired_differences.csv`, `results/adjusted_paired_differences.csv` → `results/tables/tab_robust.tex` |
-| Table IV: five seeds (per-seed bootstrap + Holm, between-seed t-intervals) | `results/seed_inference_metrics.csv`, `results/seed_inference_differences.csv`, `results/seed_across_summary.csv` → `results/tables/tab_seed_across.tex` |
-| Table V: budget accounting (contacts, exposures, realized / baseline / incremental visits, value, cost, profit) | `results/budget_accounting.csv`, `results/budget_simulation.csv` → `results/tables/tab_accounting.tex` |
-| Table VI: cost sensitivity, per contact vs per impression, five seeds | `results/cost_sensitivity.csv` (full grid), `results/cost_sensitivity_summary.csv` → `results/tables/tab_cost.tex` |
-| Fig. 1: Qini curves (visit) | `results/figures/qini_curves_visit.{pdf,png}` (data: `results/qini_curves.csv`) |
-| Fig. 2: exposure and uplift by score decile | `results/exposure_by_decile.csv`, `results/exposure_summary.csv` → `results/figures/exposure_by_decile.{pdf,png}` |
+| Robustness of the paired differences (original vs deduplicated file, IPW and AIPW adjustment; shown in Fig. 2) | `results/paired_differences.csv`, `results/dedup/paired_differences.csv`, `results/adjusted_paired_differences.csv` → `results/tables/tab_robust.tex` |
+| Table III: five seeds (per-seed bootstrap + Holm, between-seed t-intervals) | `results/seed_inference_metrics.csv`, `results/seed_inference_differences.csv`, `results/seed_across_summary.csv` → `results/tables/tab_seed_across.tex` |
+| Table IV: budget accounting (contacts, exposures, realized / baseline / incremental visits, value, cost, profit) | `results/budget_accounting.csv`, `results/budget_simulation.csv` → `results/tables/tab_accounting.tex` |
+| Table V: cost sensitivity, per contact vs per impression, five seeds | `results/cost_sensitivity.csv` (full grid), `results/cost_sensitivity_summary.csv` → `results/tables/tab_cost.tex` |
+| Fig. 1: effect of assignment and exposure, unadjusted vs adjusted, full vs deduplicated | `results/adjusted_effects.csv` → `results/figures/effects_adjusted.{pdf,png}` |
+| Fig. 2: top-10% gain under every robustness check (main, deduplicated, IPW, AIPW, five-seed mean) | `results/paired_differences.csv`, `results/dedup/paired_differences.csv`, `results/adjusted_paired_differences.csv`, `results/seed_across_summary.csv` → `results/figures/robust_top10.{pdf,png}` (same numbers as `results/tables/tab_robust.tex`) |
+| Fig. 3: Qini curves, top-k uplift, profit vs targeting fraction | `results/qini_curves.csv`, `results/main_results.csv`, `results/profit_curves.csv` → `results/figures/overview_visit.{pdf,png}` |
+| Fig. 4: exposure and uplift by score decile | `results/exposure_by_decile.csv`, `results/exposure_summary.csv` → `results/figures/exposure_by_decile.{pdf,png}` |
 | Hybrid weights, tuning (validation AUQC used for selection; test AUQC recorded for reporting only) | `results/tuning.csv`, `results/seed_tuning.csv` |
 | Conversion results, score correlations, earlier figures | `results/main_results.csv`, `results/score_correlations.csv`, `results/figures/` |
 | Software versions / console log | `results/run_environment.json`, `results/run_log.txt` |

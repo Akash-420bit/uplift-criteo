@@ -231,13 +231,22 @@ Conversion CACE, AIPW (pp) & 2.87 [2.68, 3.06] & 2.91 [2.72, 3.10] \\
 \end{tabular}
 \end{table}
 
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/effects_adjusted.png}
+  \caption{Visit effect of assignment (ITT) and of exposure (CACE) with and
+           without adjustment, in the full and the deduplicated file. 95\%
+           intervals are narrower than the markers.}
+  \label{fig:effects}
+\end{figure}
+
 \subsection{Data Quality and Randomization}
 
 The 1,655,747 exact duplicate records (11.8\%) are not a random subset:
 95.9\% are treated, none has a visit or conversion, and one record occurs
 up to 19 times. Removing them raises the treated visit rate from 4.85\% to
 5.60\% and the unadjusted visit ITT from 1.034 to 1.654~pp
-(Table~\ref{tab:adjusted}). Treated and control records differ in all 12
+(Table~\ref{tab:adjusted}, Fig.~\ref{fig:effects}). Treated and control records differ in all 12
 features after Holm correction (largest SMD 0.049 and \(|z|=67.2\) in the
 full file; 0.114 and 151.0 after deduplication), and the propensity model
 separates the groups better than chance (AUC 0.509 and 0.547). In the full file,
@@ -283,31 +292,17 @@ Hybrid & +0.466 [$-$0.032, 0.973] & +1.59 [0.66, 2.52]$^{*}$ & +0.54 [0.15, 0.98
 \end{tabular}
 \end{table*}
 
-\begin{table*}[t]
+\begin{figure}[t]
   \centering
-  \caption{Robustness of the paired differences to the response model
-           (seed 42; \(^{*}\) significant after Holm correction within each
-           column family). Main: cluster bootstrap on the original file.
-           Dedup.: full pipeline rerun on the deduplicated file. IPW and
-           AIPW: propensity- and covariate-adjusted evaluation.}
-  \label{tab:robust}
-  \setlength{\tabcolsep}{3pt}
-  \scriptsize
-  \begin{tabular}{lcccccc}
-\toprule
- & \multicolumn{2}{c}{$\Delta$AUQC ($\times10^3$)} & \multicolumn{4}{c}{$\Delta$ Top-10\% uplift (pp)} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-7}
-Method & Main & Dedup. & Main & Dedup. & IPW & AIPW \\
-\midrule
-T-learner & +0.02 [$-$0.57, 0.61] & +0.16 [$-$0.43, 0.71] & +1.05 [0.11, 1.90] & +0.67 [$-$0.28, 1.73] & +0.87 [0.00, 1.68] & +0.98 [0.15, 1.69] \\
-X-learner & +0.47 [$-$0.03, 0.97] & +0.47 [0.04, 0.90] & +1.59 [0.66, 2.52]$^{*}$ & +0.97 [$-$0.06, 2.01] & +1.28 [0.38, 2.17] & +1.15 [0.39, 1.96] \\
-Transf. outcome & +0.29 [$-$0.26, 0.79] & +0.07 [$-$0.30, 0.46] & +1.99 [1.03, 2.85]$^{*}$ & +0.39 [$-$0.48, 1.30] & +1.56 [0.66, 2.37]$^{*}$ & +1.35 [0.58, 2.07]$^{*}$ \\
-DR-learner & +0.00 [$-$0.32, 0.30] & +0.36 [$-$0.10, 0.83] & +1.48 [0.51, 2.36]$^{*}$ & +0.93 [$-$0.05, 2.00] & +1.24 [0.34, 2.06] & +0.84 [0.11, 1.63] \\
-Causal forest & +0.13 [0.01, 0.26] & +0.44 [0.24, 0.65]$^{*}$ & +1.19 [0.43, 1.86]$^{*}$ & +0.60 [$-$0.45, 1.62] & +1.43 [0.71, 2.08]$^{*}$ & +1.09 [0.50, 1.70]$^{*}$ \\
-Hybrid & +0.47 [$-$0.03, 0.97] & +0.47 [0.04, 0.90] & +1.59 [0.66, 2.52]$^{*}$ & +0.97 [$-$0.06, 2.01] & +1.28 [0.38, 2.17] & +1.15 [0.39, 1.96] \\
-\bottomrule
-\end{tabular}
-\end{table*}
+  \includegraphics[width=\columnwidth]{figures/robust_top10.png}
+  \caption{Top-10\% visit uplift gain over the response model with 95\%
+           intervals under each check: main split (cluster bootstrap),
+           full pipeline on the deduplicated file, IPW- and AIPW-adjusted
+           evaluation, and the mean over five seeds (\(t\)-interval).
+           Filled: significant after Holm correction (five-seed mean:
+           interval excludes zero). The hybrid equals the X-learner.}
+  \label{fig:robust}
+\end{figure}
 
 \begin{table*}[t]
   \centering
@@ -335,21 +330,25 @@ Hybrid & 3.08 $\pm$ 0.39 & +0.04 [$-$0.42, 0.50] (0/5) & 5.98 $\pm$ 0.29 & +0.93
 \end{tabular}
 \end{table*}
 
-\begin{figure}[t]
+\begin{figure*}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/qini_curves_visit.pdf}
-  \caption{Test-set Qini curves for visit (seed 42), with random targeting
-           as reference.}
-  \label{fig:qini}
-\end{figure}
+  \includegraphics[width=\textwidth]{figures/overview_visit.png}
+  \caption{Visit results on the seed-42 test split. (a) Qini curves against
+           random targeting. (b) Observed uplift among the top 10, 20 and
+           30\% of users with 95\% cluster-bootstrap intervals. (c) Test
+           profit per 1,000 users by targeting fraction (\(V=100\),
+           \(c=1.5\) per contact, illustrative); markers show the fraction
+           selected on validation.}
+  \label{fig:overview}
+\end{figure*}
 
 \subsection{Ranking Quality}
 
-All rankings were far better than random targeting (Fig.~\ref{fig:qini}).
+All rankings were far better than random targeting (Fig.~\ref{fig:overview}a).
 On the main test split (Table~\ref{tab:main}) the response model reached
 an AUQC of 3.073 per 1,000 records and the X-learner the highest, 3.539,
 but no AUQC difference survived Holm correction (causal forest: uncorrected
-\(p=0.042\), corrected 0.672). The differences were in the top decile: the
+\(p=0.042\), corrected 0.672). The differences were in the top decile (Fig.~\ref{fig:overview}b): the
 response model's top 10\% had a visit uplift of 4.66~pp, the uplift
 methods' 5.71--6.65~pp, 5.4--6.3 times the test-set average of 1.059~pp.
 After correction the gains of the transformed outcome (+1.99~pp), the
@@ -365,7 +364,7 @@ model; the transformed outcome ranked significantly worse (AUQC difference
 \subsection{Robustness}
 
 The top-decile finding is the most robust result, but it is not
-unconditional (Table~\ref{tab:robust}). Under IPW and AIPW adjustment all
+unconditional (Fig.~\ref{fig:robust}). Under IPW and AIPW adjustment all
 six gains stayed positive, and those of the transformed outcome and the
 causal forest stayed significant after correction. On the deduplicated
 file all gains stayed positive (+0.39 to +0.97~pp) but none was
@@ -385,7 +384,7 @@ on the test split.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/exposure_by_decile.pdf}
+  \includegraphics[width=\columnwidth]{figures/exposure_by_decile.png}
   \caption{Share of treated records shown an ad (left) and observed visit
            uplift (right) by test-set score decile (seed 42).}
   \label{fig:exposure}
@@ -465,7 +464,8 @@ the 10.59 incremental visits were worth 1,059 against a cost of 1,500.
 The response ranking contacted 200 users and realized 44.5 visits, but
 only 7.79 of them were incremental. Most realized response is therefore
 not caused by the campaign. Under per-contact costs, every ranking was
-profitable while blanket contact lost 441.1 per 1,000 users; the
+profitable while blanket contact lost 441.1 per 1,000 users
+(Fig.~\ref{fig:overview}c); the
 X-learner's advantage over the response model on the main split (+102.7,
 CI 19.6--178.7) was borderline after correction (\(p=0.096\) and 0.048 in
 two independent bootstrap runs) and did not recur in the other seeds.
